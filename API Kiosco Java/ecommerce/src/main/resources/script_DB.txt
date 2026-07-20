@@ -1,0 +1,228 @@
+CREATE DATABASE KIOSCO;
+GO
+
+USE KIOSCO;
+GO
+
+CREATE TABLE Categorias (
+    id_categoria INT IDENTITY(1,1) PRIMARY KEY,
+    nombre_categoria VARCHAR(100) NOT NULL UNIQUE,
+    activo BIT DEFAULT 1 NOT NULL
+);
+GO
+
+-- 2. Crear la tabla de Marcas (Productos también dependerá de ella)
+CREATE TABLE Marcas (
+    id_marca INT IDENTITY(1,1) PRIMARY KEY,
+    nombre_marca VARCHAR(100) NOT NULL UNIQUE,
+    activo BIT DEFAULT 1 NOT NULL
+);
+GO
+
+-- 3. Crear la tabla de Productos (con las FK apuntando a Categorías y Marcas)
+CREATE TABLE Productos (
+    id_producto INT IDENTITY(1,1) PRIMARY KEY,
+    codigo VARCHAR (30),
+    nombre_producto VARCHAR(150) NOT NULL,
+    precio_lista DECIMAL(12,2) NOT NULL CONSTRAINT CHK_Precio_lista_Positivo CHECK (precio_lista >= 0),
+    precio_venta DECIMAL(12,2) NOT NULL CONSTRAINT CHK_Precio_venta_Positivo CHECK (precio_venta >= 0),
+    stock INT NOT NULL CONSTRAINT CHK_Stock_Positivo CHECK (stock >= 0),
+    descripcion VARCHAR(500) NULL,
+    activo BIT DEFAULT 1 NOT NULL,
+    
+    -- Claves Foráneas
+    id_categoria INT NOT NULL,
+    id_marca INT NOT NULL,
+    
+    CONSTRAINT FK_Productos_Categorias FOREIGN KEY (id_categoria) 
+        REFERENCES Categorias(id_categoria),
+    CONSTRAINT FK_Productos_Marcas FOREIGN KEY (id_marca) 
+        REFERENCES Marcas(id_marca)
+);
+GO
+
+CREATE TABLE Clientes (
+    id_cliente INT IDENTITY(1,1) PRIMARY KEY,
+    nombre VARCHAR(50),
+    apellido VARCHAR(50),
+    posee_deuda BIT DEFAULT 0,
+    deuda DECIMAL(12,2) DEFAULT 0 NOT NULL,
+
+
+    CONSTRAINT UQ_CLIENTE UNIQUE(nombre, apellido),
+);
+GO
+
+-- 4. Crear la tabla de Ventas (Cabecera de la transacción)
+CREATE TABLE Ventas (
+    id_venta INT IDENTITY(1,1) PRIMARY KEY,
+    fecha_venta DATETIME DEFAULT GETDATE() NOT NULL,
+    total DECIMAL(12,2) NOT NULL DEFAULT 0.00 CONSTRAINT CHK_Total_Positivo CHECK (total >= 0),
+    id_cliente INT NOT NULL,
+    pago_efectivo BIT DEFAULT 0 NOT NULL,
+    pago_virtual BIT DEFAULT 0 NOT NULL,
+    fiado BIT DEFAULT 0 NOT NULL,
+
+    CONSTRAINT FK_CLIENTE FOREIGN KEY (id_cliente)
+        REFERENCES Clientes(id_cliente)
+    -- Aquí podés agregar campos como id_cliente, metodo_pago, etc.
+);
+GO
+
+-- 5. Crear la tabla Intermedia / Detalle de Venta (Relación Muchos a Muchos)
+-- Esta tabla rompe el muchos a muchos y registra la foto exacta de cada producto vendido.
+CREATE TABLE Detalle_Ventas (
+    id_detalle INT IDENTITY(1,1) PRIMARY KEY,
+    id_venta INT NOT NULL,
+    id_producto INT NOT NULL,
+    cantidad INT NOT NULL CONSTRAINT CHK_Cantidad_Positiva CHECK (cantidad > 0),
+    precio_unitario DECIMAL(12,2) NOT NULL CONSTRAINT CHK_PrecioUnitario_Positivo CHECK (precio_unitario >= 0),
+    subtotal AS (cantidad * precio_unitario), -- Campo calculado automáticamente por el motor
+    
+    -- Restricción para evitar que el mismo producto se repita en la misma venta 
+    -- (si lleva más de uno, se aumenta el campo 'cantidad')
+    CONSTRAINT UQ_Venta_Producto UNIQUE (id_venta, id_producto),
+    
+    -- Claves Foráneas con eliminación en cascada si se borra una venta
+    CONSTRAINT FK_Detalle_Ventas FOREIGN KEY (id_venta) 
+        REFERENCES Ventas(id_venta) ON DELETE CASCADE,
+    CONSTRAINT FK_Detalle_Productos FOREIGN KEY (id_producto) 
+        REFERENCES Productos(id_producto)
+);
+GO
+
+INSERT INTO Clientes (nombre, apellido) VALUES ('Consumidor','Final');
+
+------------------------------------------------------------------------
+DATOS SEMILLAS
+
+USE KIOSCO;
+GO
+
+-- Semilla para Categorías
+INSERT INTO Categorias (nombre_categoria) VALUES 
+('Golosinas'),
+('Bebidas Sin Alcohol'),
+('Bebidas Con Alcohol'),
+('Galletitas y Snacks'),
+('Cigarrillos');
+GO
+
+-- Semilla para Marcas
+INSERT INTO Marcas (nombre_marca) VALUES 
+('Arcor'),
+('Coca-Cola'),
+('PepsiCo'),
+('Mondelēz'),
+('Quilmes'),
+('Philip Morris');
+GO
+
+-- Semilla para Productos
+-- Vinculamos id_categoria e id_marca según lo insertado arriba
+INSERT INTO Productos (codigo, nombre_producto, precio_lista, precio_venta, stock, descripcion, id_categoria, id_marca) VALUES 
+('77900401', 'Gaseosa Coca-Cola Original 1.5L', 1200.00, 1800.00, 24, 'Botella PET no retornable', 2, 2),
+('77900402', 'Gaseosa Coca-Cola Zero 1.5L', 1200.00, 1800.00, 12, 'Botella PET sin azúcar', 2, 2),
+('77900501', 'Papas Fritas Lays Clásicas 80g', 800.00, 1300.00, 15, 'Snack salado', 4, 3),
+('77900601', 'Chocolate Bon o Bon Leche', 150.00, 300.00, 50, 'Bombón relleno con crema de maní', 1, 1),
+('77900602', 'Alfajor Shot', 250.00, 450.00, 30, 'Alfajor con chocolate y maní', 1, 1),
+('77900701', 'Cerveza Quilmes Clásica 1L', 1100.00, 1700.00, 18, 'Botella retornable', 3, 5),
+('77900801', 'Galletitas Oreo 118g', 400.00, 750.00, 20, 'Galletitas rellenas de vainilla', 4, 4);
+GO
+
+-- Semilla para Clientes adicionales (Consumidor Final ya existe)
+INSERT INTO Clientes (nombre, apellido, posee_deuda, deuda) VALUES 
+('Juan', 'Pérez', 1, 1450.00),
+('María', 'Gómez', 0, 0.00);
+GO
+
+-------------------------------------------------------------
+JSON para metodo POST/PUT/DELETE /productos
+
+{
+  "codigo": "77900603",
+  "nombreProducto": "Coca Cola 3.5L",
+  "precioLista": 2500.00,
+  "precioVenta": 3100.00,
+  "stock": 26,
+  "descripcion": "Bebida cola",
+  "activo": true,
+  "categoria": {
+    "idCategoria": 1
+  },
+  "marca": {
+    "idMarca": 1
+  }
+}
+
+------------------------------------------------------------
+JSON para metodo POST/PUT /categorias
+
+{
+  "nombreCategoria": "Productos de Almacen",
+}
+
+------------------------------------------------------------
+JSON para metodo POST/PUT /marcas
+{
+  "nombreMarca": "La favorita"
+}
+
+------------------------------------------------------------
+JSON para metodo POST/PUT /clientes
+{
+  "nombre": "Eugenio Nahuel",
+  "apellido": "García",
+  "deuda": 700,
+  "idCliente": 4,
+  "poseeDeuda": true
+}
+
+------------------------------------------------------------
+JSON para metodo POST/PUT /ventas
+{
+  "idCliente": {
+    "idCliente": 2
+  },
+  "pagoEfectivo": true,
+  "pagoVirtual": false,
+  "fiado": false,
+  "lineas": [
+    {
+      "cantidad": 2,
+      "producto": {
+        "idProducto": 8
+      }
+    },
+    {
+      "cantidad": 1,
+      "producto": {
+        "idProducto": 4
+      }
+    }
+  ]
+}
+
+-----------------------------------------------------------
+PROBEMAS QUE SE ME PRESENTARON EN EL DESARROLLO
+
+1-No lograba conectarse a la base de datos de SQL Server.
+Solución: Investigando descubri en un proyecto que realice con MySQL que XAMP levanta una instancia de servidor de base de datos. 
+Por lo que debi descargar SQL Server Express, que soluciona este problema. Luego para conectarse con la bse de datos no podia usar la
+verificación del sistema por falta de un archivo .dll, lo que solucione creando un perfil con permisos y logueando la API.
+
+2-Problemas con los JSONs. 
+Solución: Lo solucione enviando solo las claves foraneas necesarias sin demas atributos (los cuales la base de datos obtiene por referencia)
+
+3-Problemas de inconsistencia al crear una venta, al enviar una lista con ids de productos para que se inserte un detalle de producto/cantidad
+asociado a una venta.
+Solución: Implementación de referencia doble, (una venta referencia a varios DetalleVenta, y cada DetalleVenta referencia a una Venta)
+
+4-Problemas en el descuento de stock (relacionado al punto anterior). Doble referencia en memoria del objeto Producto.
+Solución: Al utilizar una busqueda de cada producto por id que obtengo de la lista de DetalleVenta, para luego descontarle el stock, queda en memoria
+dos referencias de Productos, el proporcionado por lista<DetaleVenta> en cada uno de sus DetalleVenta (con solo el atributo id) y el objeto Producto que fui a buscar
+a la base de datos para calcular el subtotal. Aparentemente Hibernate se mambea sin lograr identificar con cual realizar el update en la tabla Producto. Lo solucioné
+completando cada producto dentro de DetalleVenta (que solo contenia el idProducto) con el producto entero con el stock descontado. 
+
+5-Problema de referencias circulares. Hibernate busca la venta, luego busca los productos de la venta que estan asociados a la misma venta, y vuelve a buscar la venta.
+Solución: Creación de DTO para manejar el JSON de salida
